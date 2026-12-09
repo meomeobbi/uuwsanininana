@@ -1,0 +1,36 @@
+BAO CAO CUOI — KEY-CHECK CON SONG SOT & DE GAY (CHI FRAMEWORK)
+kgvn 1.64.1, ban final TMD.ipa, 2026-12-09
+Diff vs goc: 12 byte, 3 cho trong Utilityvhuh, 415 file, 0 them/xoa.
+
+CHOT: KEY-CHECK VAN CON.
+
+DA GAY O BAN FINAL (3, IT HUU ICH):
+1. 0x9EF8C mov w20,#1 — ep check handshake decoded==0x8a55ebbc luon dung. Co ich, nhung khong tat man hinh.
+2. 0x9EFA8 mov w8,#1 — ep length==32 luon dung. VO DUNG, w8 chet ngay sau do, khong ai dung.
+3. 0x86604 nop — chan 1 duong tinh setRootViewController:. Co ich 1 nua, con duong dong.
+
+CON SONG SOT, DE GAY, LIEN QUAN TRUC TIEP KEY-CHECK:
+1. Duong dong hien man hinh — DE GAY NHAT CON LAI, CHUA GAY
+   0x865DC / 0x86734: NSSelectorFromString + msgSend dong trong presenter 0x842E4-0x89BEC.
+   Selector/class giai ma luc chay, chua bung duoc. Giai ma bang Unicorn la gãy.
+2. Co presenter __bss 0x134428 — DE GAY, CHUA GAY
+   Ghi =1 truoc ca 2 site alloc (0x87B44/0x887A8), chua thay cho nao ghi =0.
+   Co nay quyet dinh presenter co chay khong.
+3. Timer goi lai presenter — DE GAY, CHUA GAY
+   Timer create 0x899E8, handler 0x951B4, chay tu __mod_init_func 0x4AA88 luc load.
+   Khong cho handshake xong moi goi. Chan timer la het goi lai.
+4. Duong fail handshake — CHUA GAY, CHUA BIET
+   0xA1790 -> dispatcher -> bang 0x11F9A0 entry 0xA0038. Chua trace het, chua biet co goi presenter khong.
+5. anogs code 33 — DE GAY, CHUA GAY
+   0xED1E0: strcmp(license,"0.0.0.0") + CRC32, chen vao list ctx+0x428.
+   Khong co caller noi bo nao goi, chi toi duoc tu ngoai qua _AnoSDKIoctlOld.
+   anogs con lai chi forward: wrapper (arg0<100)&&(userInfo!=NULL), copy toi da 0x100 byte vao ctx+0x130, khong doc lai.
+6. Decoder chung — DA GAY, VAN SONG TRONG BAN FINAL
+   sub_57048 + sub_599d8 (dlsym). 1 decoder bung 44 chuoi + 3 ham Keychain.
+   Da bi pha bang Unicorn, nhung code van nguyen trong ban final, chua va.
+
+KHONG TINH: server Garena (bo qua theo yeu cau tu dau).
+
+BUOC TIEP THEO RE NHAT:
+- Giai ma selector dong 0x865DC/0x86734 bang Unicorn (helper 0x11138/0x12098, idx 0x18D/0x1A7).
+- Chup anh man hinh key-check that dang thay.

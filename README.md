@@ -16,30 +16,40 @@ Luồng hiện màn hình nằm trong hàm presenter `0x842E4`–`0x89BEC` (obfu
 2. set title/msg qua `setBTitle:` / `setBMsg:`
 3. `[window setRootViewController:vc]` — call site duy nhất nạp selector `setRootViewController:` (selref `0x118E00`), lệnh gọi `bl _objc_msgSend` tại **`0x86604`**
 
-## Patch (3 vị trí, tổng 12 byte trong `Utilityvhuh`)
+## Patch (v2 — `unkeygate_v3.py`, 8 vị trí, 26 byte trong `Utilityvhuh`)
+
+Bản v1 (3 patch) vẫn sót đường present động + timer theo báo cáo breakpoints-survivors. v2 vá thêm đủ các survivor trong framework:
 
 | Offset | Gốc | Đã vá | Ý nghĩa |
 |---|---|---|---|
-| `0x9EF8C` | `cset w20, eq` | `mov w20, #1` | Ép kết quả handshake = pass |
-| `0x9EFA8` | `cset w8, eq` | `mov w8, #1` | Ép length check = pass (đã decode == 0x20) |
-| `0x86604` | `bl _objc_msgSend` (setRootViewController:) | `nop` | VC không bao giờ thành root → màn hình key-check không hiện |
+| `0x9EF8C` | `cset w20, eq` | `mov w20, #1` | Ép kết quả handshake decoded = pass |
+| `0x9EFA8` | `cset w8, eq` | `mov w8, #1` | Ép length check = pass (vô hại) |
+| `0x86604` | `bl _objc_msgSend` (setRootViewController:) | `nop` | Chặn đường tĩnh đặt VC làm root |
+| `0x865DC` | `bl _objc_msgSend` SEL động trên window (helper `0x12098`) | `nop` | Chặn dynamic SEL path #1 |
+| `0x86734` | `bl _objc_msgSend` SEL động trên object đã alloc (helper `0x11138`) | `nop` | Chặn dynamic SEL path #2 |
+| `0x87B30` | `mov w8, #1` | `mov w8, #0` | Presenter flag `__bss 0x134428` write #1 = 0 |
+| `0x88794` | `mov w8, #1` | `mov w8, #0` | Presenter flag write #2 = 0 |
+| `0x951B4` | `stp x22, x21, [sp, #-0x30]!` | `ret` | Timer handler re-entry chết ngay khi fire |
 
-Verify: diff vs IPA gốc đúng 12 byte, chỉ trong `Utilityvhuh`; đủ 415 file; `Utilityvhuh.framework` còn nguyên. Chữ ký gốc mất hiệu lực sau khi vá — **phải ký lại** (ESign/HandyGW InHouse, hạn 2027-01-19) trước khi cài/sideload.
+Verify v2: diff vs IPA gốc đúng 26 byte, chỉ trong `Utilityvhuh`; đủ 415 file; `Utilityvhuh.framework` còn nguyên. Chữ ký gốc mất hiệu lực sau khi vá — **phải ký lại** (ESign/HandyGW InHouse, hạn 2027-01-19) trước khi cài/sideload.
+
+Chưa vá (theo báo cáo, ngoài scope framework / không thuộc đường hiện màn hình): anogs code 33 (`_AnoSDKIoctlOld` — không có caller nội bộ), server Garena `CLicenseInfo` (server-side, không forge được ở client).
 
 ## Build
 
 Yêu cầu: Python 3 + capstone.
 
 ```powershell
-python3 src\unkeygate_final.py
-# → E:\kgvn_unkeygate_final.ipa
+python3 src\unkeygate_v3.py
+# → E:\kgvn_unkeygate_final2.ipa
 ```
 
 Script extract IPA gốc (`E:\212d8cc0-4a23-45c2-b928-c09ebd0d04c4.ipa`), assert từng byte gốc trước khi vá, build lại IPA.
 
 ## Cấu trúc repo
 
-- `src/unkeygate_final.py` — build script cuối (3 patch)
+- `src/unkeygate_v3.py` — build script v2 mới nhất (8 patch: handshake + static/dynamic setRoot + flag + timer)
+- `src/unkeygate_final.py` — build v1 (3 patch — sót dynamic path + timer, xem báo cáo survivors)
 - `src/unkeygate_keygate.py` — build trước đó (chỉ handshake, chưa gỡ màn hình)
 - `src/analyze.py`, `fn_all.py`, `fn.py` — disassembler theo `LC_FUNCTION_STARTS`
 - `src/block_xref.py` — xref selref/classref theo VM block (reset reg-state tại branch, tránh dương tính giả)

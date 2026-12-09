@@ -1,0 +1,32 @@
+CAC MUC TIEU KEY-CHECK CON SONG SOT — BAN NGAN GON, DE HIEU
+Ngay: 2026-12-09 | Ban final: TMD.ipa (kgvn 1.64.1)
+Chi khac goc 12 byte trong Utilityvhuh. Khong them file, khong them ham.
+
+CHOT: KEY-CHECK VAN CON. Con 3 muc tieu song sot o duoi, chi trong framework.
+(Server Garena bo qua theo yeu cau tu dau.)
+
+1. MAN HINH KEY-CHECK CUA UTILITYVHUH — CON, NGUY HIEM NHAT
+   - Da chan 1 duong tinh: nop lenh setRootViewController o 0x86604.
+   - Nhung van con duong dong: chuoi ten ham duoc giai ma luc chay
+     (NSSelectorFromString o 0x865DC va 0x86734), khong doc duoc bang cach doc tinh.
+   - Man hinh bi goi lai lien tuc bang dong ho dem (timer) tu luc mo game,
+     khong cho ket qua kiem tra xong moi hien.
+   - Ket luan: chan duong tinh chua du, man hinh van co the hien bang duong dong.
+
+2. KIEM TRA WEBSOCKET CUA UTILITYVHUH — CON 1 NUA
+   - Da ep 1 check luon dung: so sanh voi so 0x8a55ebbc o 0x9EF8C.
+   - Check thu 2 o 0x9EFA8 (do dai = 32) la vo dung: ket qua khong ai dung.
+   - 2 check nay khong dieu khien man hinh o muc 1, nen ep xong man hinh van chay.
+
+3. ANOGS (CHONG GIAN LAN) — CON, NHUNG CHI CHUYEN TIEP
+   - Chi luu tru va chuyen tiep giay phep, khong tu quyet dinh dung/sai.
+   - Chi kiem tra don gian: so < 100 va thong tin nguoi dung khong rong.
+   - Co them 1 duong moi: code 33, so sanh giay phep voi "0.0.0.0",
+     nhung khong co ai trong game goi duong nay tu ben trong.
+   - Ket luan: anogs khong phai la cho hien man hinh, nhung no van giu giay phep.
+
+TOM LAI
+- Da pha duoc: 1 check websocket + 1 duong hien man hinh (tinh).
+- Chua pha duoc: duong hien man hinh (dong) + anogs.
+- Buoc tiep theo re nhat: chup anh man hinh key-check that dang thay,
+  va giai ma 2 chuoi dong o 0x865DC / 0x86734 bang Unicorn.

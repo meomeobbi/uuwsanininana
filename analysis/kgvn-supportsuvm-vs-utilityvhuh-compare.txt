@@ -1,0 +1,37 @@
+SO SANH KY 2 FRAMEWORK — Supportsuvm vs Utilityvhuh
+Ngay: 2026-12-09 | Cung 1 me, Supportsuvm cu hon
+
+1. KET LUAN TRONG TAM
+Hai framework giong nhau 99,935%: cung 1.336.176 byte, chi khac 870 byte / 32 nhom, va 0 byte code — toan bo __text 272.165 lenh giong het. Khac nhau duy nhat la rebrand/randomize ten (framework, bundle ID, ten class, 11 chuoi analytics) va chu ky di kem. Khong co diem khac nao lien quan truc tiep toi logic key-check.
+
+2. DU LIEU VA PHAT HIEN CHINH
+- Kich thuoc: ca hai 1.336.176 B. SHA256: Supportsuvm 4050d517...47095ca, Utilityvhuh b0622d60...75b15.
+- Byte-diff theo vung: header + load commands 22 byte (2x Utilityvhuh -> Supportsuvm tai 0x94c, 0x962, trong LC_ID_DYLIB); __cstring + __objc_classname 122 byte (11 chuoi analytics + 1 ten class); __DATA 0; symtab/strtab 0; code signature 726 byte.
+- 32 nhom khac day du: nhom 1-2 ten framework; nhom 3-16 o 0x10bd09-0x10c0b9 (14 nhom, 11 chuoi + ten class); nhom 17 0x13a416 bundle ID lowercase; nhom 18-23, 26-31 hash nhi phan / base64 / CMS signature; nhom 24-25 timestamp CMS: B 2026-12-02 12:17:05Z, A 2026-11-20 10:29:27Z — A ky truoc B 12 ngay, khop claim A cu hon.
+- Code __text giong het 100% (Capstone 5.0.7): handshake 0x9EF8C cset w20,eq, 0x9EFA8 cset w8,eq; presenter 0x865E8-0x86604 bl #0x10ab50; resolver sub_599d8, decoder sub_57048, __mod_init_func 0x4AA88 — giong het.
+- Strings khac, cung do dai tung chuoi:
+  0x10bcff analytics.dvWqg -> analytics.yFOLP
+  0x10bd43 analytics.SQelmIDJ -> analytics.dwEpQwoA
+  0x10bd82 com.apple.security.YESfMMXm -> com.apple.security.YnphePWy
+  0x10bde0 com.apple.av.qIhCgbXL -> com.apple.av.TodelsXs
+  0x10bdf6 .com.apple.UILPVBexUZncaqTO -> .com.apple.UIvDazmQFVXhaeci
+  0x10be12 .com.apple.WebKit.RMsWeOGLGrxMFmsjlYmHOF -> .com.apple.WebKit.RedznVwdNWYrdJwwGQhpQB
+  0x10be4d com.apple.av.mXvrjULc -> com.apple.av.HVIgZwHj
+  0x10be63 analytics.GwVsRKbRhdw -> analytics.HTnVmVOwPgA
+  0x10be79 com.apple.av.syncvKnggXZx -> com.apple.av.syncEmnkNJQp
+  0x10be93 .com.apple.UIKit.puPhnYSOEMvGfdsvFVFFq -> .com.apple.UIKit.pnodBsRLVgjmtzVyvmEhF
+  0x10c0a7 _CAIyUMiJcwTqKjOmkK -> _CAbhoMrNtjYocwVnCZ
+- Cac chuoi key-check giong het: license 0, strcmp 0, SecItem 0, websocket 1, WebSocket 2, live/events 1, setRootViewController: 1, NSSelectorFromString 2, NSClassFromString 2, bTitle 3, bMsg 3, UIAlertController 0, presentViewController: 0. UDID plaintext 0 hit o ca hai.
+- ObjC: chi ten class khac, con lai giong het — class @ 0x118F70, 7 methods IMP giong het tung dia chi (viewDidLoad 0xC70, _x 0x6BB0, bTitle 0x7920, setBTitle: 0x7C24, bMsg 0x8478, setBMsg: 0x8D14, .cxx_destruct 0x929C); selrefs 102, classrefs 22.
+- Mach-O: giong het tru LC_ID_DYLIB — magic 0xfeedfacf, ncmds 19, flags 0x100085, LC_UUID c7ec705430d6327994271bc948e3bfa8 giong het, LC_FUNCTION_STARTS 1.188 record / 1.183 unique giong het, imports 112 undefined giong het, exports 0 ca hai, __DATA 0 byte khac (nen __bss 0x134428 co presenter, __got 0x134390 giong het).
+- Metadata: Info.plist cung 719 B, chi khac 3 field (CFBundleExecutable, CFBundleIdentifier, CFBundleName); _CodeSignature/CodeResources cung 1.798 B, SHA256 khac; meta.json chi co o A — lcsign-plugin-export-v3, exported 2026-12-09T09:13:18Z, host framework:UnityFramework.framework, customBundleID com.game.garena.kgvn, IPA nguon b9fdf68e..._nokey_qi_fixed.ipa, version 5.4.
+
+3. RUI RO VA GIOI HAN DU LIEU
+- Chi doc tinh, khong chay binary, khong emulate resolver/decoder — host/port WebSocket, selector/class dong va noi dung dialog deu unknown o ca hai ban, vi chung giai ma luc chay; va vi code giong het nen unknown nay ap dung nhu nhau cho ca hai.
+- Timestamp CMS la thoi diem ky, khong phai thoi diem build code — code co the build cung luc roi ky khac thoi diem, inferred.
+- Giong code khong chung minh giong hanh vi luc chay: user bao IPA chua A mo len vao thang game co menu cheat, khong hien key-check — bang chung chay that do khong co trong 2 binary nay, va khong giai thich duoc chi bang diff tinh nay.
+
+4. DE XUAT HANH DONG
+1. Coi A va B la cung 1 codebase, khac nhau o rebrand/randomize ten + chu ky — khong tim diem khac logic key-check trong diff nay nua, vi code __text giong het 100%.
+2. Muon biet tai sao A chay that khong hien key-check ma B hien, can log luc mo game tren IPA chua A — xem presenter 0x842E4 / timer / ham nhay (hook) co duoc goi khong, vi diff tinh khong tra loi duoc.
+3. Emulate resolver 0x599d8 + decoder 0x57048 tren chinh A de lay host/port va selector dong — vi ten analytics da random lai, host co the cung da doi, va do la diem khac duy nhat con unknown co the lien quan toi key-check.

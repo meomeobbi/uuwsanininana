@@ -1,0 +1,141 @@
+BREAK POINTS & SURVIVORS — kgvn 1.64.1 FINAL (TMD.ipa)
+Date: 2026-12-09 | Target: com.tumadam.aovx, Unity 2022.3.5f1 IL2CPP arm64
+Final: 302,345,191 B, SHA256 64d38db9...00beb9 | Orig: 302,381,881 B, SHA256 125f01a4...8d9
+Diff: 415 files, 0 add/del, 1 modified — Utilityvhuh only, 12 B, 3 sites.
+  0x9EF8C cset w20,eq -> mov w20,#1 | 0x9EFA8 cset w8,eq -> mov w8,#1 | 0x86604 bl #0x10ab50 -> nop
+  Utilityvhuh: 1,336,176 B, orig b0622d60...75b15 -> final fdc70f75...1517670
+  kgvn / UnityFramework / anogs / Info.plist / embedded.mobileprovision: byte-identical.
+
+VERDICT: 1 break point (single shared decoder). 3 client gates loose, 1 server gate tight.
+Overall: 3.5/10 (experienced analyst, Unicorn/Ghidra). Static-only reading: ~7/10.
+
+================================================================
+1. BREAK POINT — DIEM GAY DUY NHAT CAN PHA
+================================================================
+sub_57048 (string/buffer decoder) + sub_599d8 (resolver, dlsym)
+  - NOT 0x57CB8 (dispatch block only). dlsym sites: 0x5A074 / 0x5A210.
+  - 1 decoder breaks all: 44 hidden strings + 3 Keychain names
+    SecItemAdd / SecItemCopyMatching / SecItemDelete (confirmed by Unicorn 2.1.4 emu).
+  - Also exposes: NSURLSession ephemeral, identifierForVendor/DeviceCheck,
+    jailbreak path list (Cydia/Sileo/sshd/MobileSubstrate/Dopamine...),
+    WebSocket template /live/events, analytics events.
+  - Why it breaks everything: all sensitive strings/names funnel through this
+    one decoder; no per-string key, no integrity check on decoder.
+Secondary break surfaces (not independent):
+  - LC_FUNCTION_STARTS: 1,188 records raw / 1,183 unique (5x delta-0 tail @0x10A5EC).
+    Head 0xC70, tail 0x10A5EC. Exposes every function boundary + __mod_init_func entry.
+  - Handshake constant hardcoded: decoded == 0x8a55ebbc, len == 32 (0x9EE44).
+  - anogs wrapper: (arg0<100)&&(userInfo!=NULL) only, then verbatim forward.
+
+================================================================
+2. WHAT FINAL BROKE (12 B) — AND WHAT IT DID NOT
+================================================================
+BROKEN:
+ [1] 0x9EF8C — handshake decoded check forced 1. Useful, but only internal
+     branch of handshake fn 0x9E1D4-0xA1944. Does NOT disable presenter.
+     flag=1 -> 0x9EEEC; flag=0 -> 0xA1790 -> dispatcher -> tbl 0x11F9A0 entry 0xA0038
+     (post-0xA0038 chain: unknown).
+ [2] 0x9EFA8 — length check forced 1. USELESS (no-op even in orig).
+     w8 dead immediately: 0x9EFAC only `and w9,w20,#1`, next block overwrites w8.
+ [3] 0x86604 — 1 static setRootViewController: call site NOP'd. Half-useful:
+     blocks sole static selref load (0x118E00, 0x865FC/0x86600), but NOT dynamic path.
+
+NOT BROKEN (survivors):
+ [S1] Dynamic presenter path — HIGHEST residual risk.
+     Presenter 0x842E4-0x89BEC (flattened, 5,698 insn, 156 BL, 1 LC_FUNCTION_STARTS entry).
+     12x NSSelectorFromString, 2x NSClassFromString, 9x dynamic msgSend (x1 unresolvable statically).
+     0x865DC: msgSend(x0=window [__got 0x134390], x1=dynamic SEL), SEL via
+       NSSelectorFromString on helper 0x12098 (idx 0x1A7).
+     0x86734: msgSend(x0=[NSClassFromString(dynamic) alloc], x1=dynamic SEL),
+       SEL via NSSelectorFromString @0x86724 on helper 0x11138 (idx 0x18D).
+     Status: confirmed existence; unknown SEL/class (runtime-decoded strings).
+     Timer re-entry: 18 BL + timer create 0x899E8 / handler 0x951B4,
+       dispatch_after + dispatch_source_create from __mod_init_func 0x4AA88 at load.
+       Does NOT wait for handshake fail.
+     Presenter flag: __bss 0x134428 =1 before both alloc sites (0x87B44/0x887A8);
+       no site writing 0 found. [x19,#0x574] is stack slot (x19=sp), not heap field;
+       handshake fn writes no __bss global, single ret @0x9F7B0.
+     Static alloc: class _CAIyUMiJcwTqKjOmkK @0x118F70, 7 IMPs only.
+       No static presentViewController / makeKeyAndVisible / UIAlertController
+       in 102 selrefs.
+ [S2] Server game License — TIGHTEST gate, untouched.
+     Cluster 0x617B7FC-0x617BD50, IL2CPP tokens 0x8C16/0x8C17/0x8C18, 1 xref to
+       ResLicenseInfo... @0xBB56598 via 0x617BB7C (ADRP 0xBB56000 + ADD 0x598).
+       0x617B7FC GetLicenseItemByIndex (inferred); 0x617B950 list walk + cast
+       m_resLicenseInfo (inferred, returns void — NOT CheckGetLicense itself);
+       0x617BBB8 SetSvrLicenseData (inferred); 0x617BD50 SetLicenseItemData (inferred).
+     Flow: ReqGetLicense -> ReceiveLicenseGetRsp -> m_licenseList -> CheckGetLicense.
+     Not in m_licenseList => cannot use that hero/skin. Client cannot forge.
+     Correct names: SCPKG_CMD_LICENSE_RSP (2 hits), SCID_CMD_LICENSE_RSP (1 hit);
+       SCKG_CMD_LICENSE_RSP does not exist (0 hits).
+     What CheckGetLicense==0 triggers in UI: unknown, no dialog string attached.
+ [S3] anogs ACE — forward/store only, no self-decision.
+     Writer only 0xED808 (case 49): copy max 0x100 B to ctx+0x130, ret 0 if non-empty,
+       -1 if NULL/empty. Caller only 0x272CC in engine 0x26FE4.
+     No reader re-reads license string at ctx+0x130 in whole __text (634 raw hits
+       -> 92 fns -> all false positives). ACE ctx vtable 0x2C2C18 use of +0x130: unknown.
+     Second path (new): engine code 33 -> 0x272A8 -> 0xED1E0(ctx, license):
+       strcmp(license,"0.0.0.0") via internal 0x1AFA0 (not libc _strcmp, hence absent
+       from 32 strcmp sites) + CRC32 0xCC5D8 + strlen 0x1B048, insert to list ctx+0x428.
+       4 callers: case 33 + 0xEE964 x3 (decoded strings, not license).
+       No internal caller invokes code 33 — reachable only externally via
+       _AnoSDKIoctlOld (0xF24D0: b #0x26FE4, code supplied by external caller).
+     Worker 0x31448: 2 BL only (0x282AC RET-stub no-op + engine 0x26FE4 code 49 @0x315B4);
+       wrapper ignores worker return, computes (arg0<100)&&(userInfo!=NULL) itself.
+     Dispatcher 0x3B1F8 ev 1: license NOT passed in (bool + ev=1 only), no callback
+       to UnityFramework on license fail/pass.
+     __text strcmp/strncmp/memcmp/strlen: 32/13/9/81, none on license path except
+       1 strlen @0x27C10 (numeric suffix parse).
+     Corrections: engine callers 32 (not 35); AnoSDK* exports 19 (not 20);
+       0x282AC callers 2 (worker + SetUserInfo).
+     anogs has _OBJC_CLASS_$_UIAlertController/_UIAlertAction + strings
+       root_alert:%s, 9010_alert, 9005_alert, ts2_alert:%d, emu_alert:%s —
+       not linked to license path (confirmed strings; unknown if fired).
+ [S4] MSDK token / provisioning — untouched, not a key-entry gate.
+     tokenExpire / AccessTokenExpired / RefreshTokenExpired / LoginExpired;
+     JSON {"ret":1018,..."msg":"login expired"} + CentauriLoginExpiredCallback.
+     Expired => refresh / re-login. No key entry. (UDID out of scope per request.)
+ [S5] Code signature — stale, not a break.
+     CodeResources app-level + Utilityvhuh-level byte-identical to orig despite
+     12 B binary change => stored hash no longer matches patched binary.
+     Runtime enforcement on real device: inferred from v2 (no crash on user device),
+     not re-verified for final.
+
+================================================================
+3. STRINGS / COUNTS (Utilityvhuh, final == orig)
+================================================================
+license / strcmp / SecItem / identifierForVendor / UDID: 0 | websocket: 1
+WebSocket: 2 | live/events: 1 | Utilityvhuh: 1. No new strings, no new functions.
+CMP 3,513 (+CMN 2), CSET 1,573, CSEL 1,999, CBZ/CBNZ 25/2, TBZ/TBNZ 0/3,
+SUBS 4,653, TST 128, B.EQ 4,010, B.NE 72, B 4,088, BR 7,239, BL 4,564, RET 1,180.
+Most CMPs are opaque MBA predicates -> CSET/CSEL -> AND #1 -> store 0/1;
+semantics not assignable without full emulation.
+
+================================================================
+4. UNKNOWN (ranked)
+================================================================
+1. Dynamic SEL/class @0x865DC / 0x86734 / 0x88994 / 0x89240 + 9 dynamic msgSend.
+2. VM chain post-fail 0xA1790 -> 0xA0038: does it call presenter?
+3. ACE vtable 0x2C2C18: any method reading +0x130? Does game call IoctlOld code 33?
+4. Exact mapping 0x617B7FC/0x617B950/0x617BBB8/0x617BD50 <-> CheckGetLicense etc.;
+   caller of CheckGetLicense and branch on 0.
+5. True offset/count table of global-metadata.dat (header scrambled:
+   sanity 0xEAB11BAF vs 0xFAB11BAF, stringOffset 11,604,897 -> 12-B repeating records,
+   stringCount 2,864,511 absurd, stringDataOffset 3,506,637 in 0%-string region
+   (real strings 12-28 MB), typeDefinitionsOffset 50,327,369 > file 41,280,608 B.
+   Fixing magic alone fails: string#0 = 0x8F0020A0 out of file. No dotnet/mono here.)
+6. Actual key-check screen as seen by user (text/buttons/presenting module) — not in static binary.
+
+================================================================
+5. CHEAPEST NEXT CHECKS (in order)
+================================================================
+1. Photo/text + log of the actual key-check screen as it appears — distinguishes
+   tracks 1/2/3 immediately, no further reversing.
+2. Unicorn-emu string helpers 0x11138/0x12098 with idx 0x18D/0x1A7 to decode
+   dynamic SEL/class @0x865DC/0x86734 (same method as resolver sub_599d8 emu).
+3. Trace VM chain from 0xA0038; disasm timer handlers 0x56F08 / 0x951B4.
+4. BL-target scan in UnityFramework __text for callers of 0x617B950/0x617B7FC/0x617BBB8;
+   Ghidra/IDA xref TypeInfo globals initialised by 0x617B950 to lock CLicenseInfo identity.
+5. Enumerate ACE vtable 0x2C2C18, disasm each method for +0x130; xref in kgvn/
+   UnityFramework to _AnoSDKIoctlOld / _AnoSDKSetUserInfoWithLicense and w0 code
+   (is code 33 ever passed?).
