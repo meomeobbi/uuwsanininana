@@ -1,0 +1,247 @@
+KGVN / LIEN QUAN MOBILE 1.64.1 - KEY-CHECK EXPERT REPORT (TEXT, COMPACT)
+================================================================
+Scope: static analysis only, no binary execution, no patch/bypass instructions.
+Date: 2026-12-08. Game: Lien Quan Mobile (Arena of Valor VN), 1.64.1 / 6.0,
+Unity 2022.3.5f1 IL2CPP arm64-only, decrypted + ESign re-signed sideload build.
+
+FILES COMPARED
+-------------
+Original : 212d8cc0-4a23-45c2-b928-c09ebd0d04c4.ipa
+           289 MB, SHA256 125f01a4677358216f6df74a4572018cdf1487a63a54392f179cebdea0cec8d9
+           415 files, 555,515,918 B uncompressed, 25 frameworks
+unkeygate: kgvn_unkeygate.ipa
+           292 MB, SHA256 9fe41d8f8bfd3bba3646728c7d096781ec6ecf18e26fa18bf266d18ad54f6657
+           411 files, 554,019,482 B, 24 frameworks
+v2       : kgvn_v2.ipa (Drive 1YfYN-pNzngp3U3hAlwumng-5-7yx-hon)
+           293 MB, 306,543,047 B, SHA256 1a66e63353144550a6323dc2dc073e0c594819aaa52d5499ba4f64d753207387
+           415 files, 555,515,918 B, 25 frameworks
+           Info.plist: CFBundleShortVersionString 6.0, CFBundleVersion 1.64.1.1810130,
+           CFBundleIdentifier com.tumadam.aovx, DecryptedBy @FastDecryptBot
+           Provisioning: HandyGW InHouse, Team Yonsei Medical Center (Y8PWC7RPQM),
+           created 2026-01-19, expires 2027-01-19,
+           application-identifier 8WS935F83D.com.severance.mobile.yuhsGW
+
+HEADLINE CONCLUSION
+-------------------
+No place in the client compares a license-key string. There is no single
+key-gate. There are 3 parallel tracks, not one serial chain. The real
+final gate is server-side, via CLicenseInfo::CheckGetLicense +
+m_licenseList issued by the server.
+
+v2 bypassed exactly 1 gate (Utilityvhuh WebSocket handshake validation).
+unkeygate bypassed 0 gates and crashed on launch. Key-check and UDID
+profile remain intact in v2, as tested by the user (no crash, key-check
+and UDID profile still present).
+
+UNKEYGATE vs V2
+---------------
+unkeygate: deleted only 4 files (Utilityvhuh binary 1,336,176 B,
+  Info.plist 719 B, CodeResources 1,798 B, app-level CodeResources
+  157,743 B), 0 added, 0 modified. kgvn + UnityFramework byte-identical
+  to original, including LC_LOAD_DYLIB
+  @executable_path/Frameworks/Utilityvhuh.framework/Utilityvhuh
+  (kgvn cmd [61], UnityFramework cmd [130]).
+  Result: crash on first launch, dyld "Library not loaded / image not
+  found" - load command satisfied by nothing.
+
+v2: only 1 file differs from original - Utilityvhuh binary itself
+  (same size 1,336,176 B, SHA256 b0622d60...75b15 -> 7dbfc7f7...ac4d0).
+  All other 414 files byte-identical, including kgvn, UnityFramework,
+  anogs, Info.plist, embedded.mobileprovision.
+  Patch: exactly 8 bytes, 2 x 4-byte blocks, at 0x9ef8c-0x9ef8f and
+  0x9efa8-0x9efab, in handshake function 0x9E1D4-0xA1944:
+    orig 0x9ef8c: cset w20, eq   ; w20 = (decoded == 0x8a55ebbc)
+    v2   0x9ef8c: mov  w20, #1
+    orig 0x9efa8: cset w8, eq    ; w8  = (length == 32)
+    v2   0x9efa8: mov  w8, #1
+  The 2 CMPs (0x9EF88, 0x9EFA4) still run, results discarded.
+  w20 is then stored to [x19,#0x574] and used as dispatch index.
+  w8 (length) consumer in linear flow is unknown (flatten).
+  Result: no unkeygate-style crash (framework present, load satisfied).
+  Residual risk (inferred, not runtime-verified): Utilityvhuh
+  CodeResources and app-level CodeResources are still the original
+  hashes, so the stored signature no longer matches the patched binary.
+  On stock iOS dyld/amfid could reject it ("code signature invalid");
+  on a device bypassing signature enforcement it loads and both flags
+  are always 1.
+
+KEY-CHECK FLOW - 3 PARALLEL TRACKS
+----------------------------------
+Track A - Game License (server-authoritative, the real gate)
+  CLicenseInfo::CheckGetLicense (name in metadata only, binary address
+  unknown) : licenseId -> 1 if in m_licenseList, else 0.
+  GetLicenseItemByIndex / ReviewLicenseList : licenseId ->
+  ResLicenseInfo / m_resLicenseInfo in m_licenseList.
+  ReqGetLicense -> CSPKG_CMD_LICENSE_REQ -> server ->
+  SCPKG_CMD_LICENSE_RSP -> ReceiveLicenseGetRsp -> SetSvrLicenseData
+  -> m_licenseList.
+  Metadata hits (global-metadata.dat, 41,280,608 B, magic 0xEAB11BAF
+  obfuscated): CLicenseInfo 11, CheckGetLicense 2, ReqGetLicense 2,
+  ReceiveLicenseGetRsp 2, m_licenseList 1, SetSvrLicenseData 2,
+  GetLicenseItemByIndex 2, CSPKG_CMD_LICENSE_REQ 2, SCKG_CMD_LICENSE_RSP 2,
+  license.bytes 1, ResLicenseInfo 2, ReviewLicenseList 2.
+  UnityFramework strings: all of the above = 0 hits. Remaining
+  "license" hits are false positives (ResLicenseInfo_t castclass,
+  "License Agreement is Link is nil", TikTokOpenPlatformAuthLicenseAgreement,
+  _AnoSDKSetUserInfoWithLicense symbol).
+  Settings_OpenCDKey (1 hit) is gift-code redemption, not license activation.
+
+Track B - ACE license (anogs, pass-through + copy, no content compare)
+  _AnoSDKSetUserInfoWithLicense 0xF23B4 (80 B):
+    BL 0x31448 at 0xF23DC (x0=arg0, w1=0, x2=userInfo, x3=@0x2A4E06,
+    x4=license); tail B 0x3B1F8 ev 1.
+    Tail boolean, identical in _AnoSDKSetUserInfo 0xF2368:
+    cmp w20,#0x64; cset w8,lo; cmp x19,#0; cset w9,ne;
+    and w0,w8,w9  => w0 = (arg0<100) && (userInfo!=NULL).
+    License does NOT take part in this boolean. w0 is passed as
+    return-code to dispatcher ev 1, not returned directly to the game.
+  Worker 0x31448 (820 B, MBA state machine, signed compares):
+    userInfo==NULL -> RET -1; userInfo[0]==0 or license==NULL -> RET -1;
+    license[0]==0 -> RET -1; license non-empty -> BL 0x26FE4 code 49.
+    Wrapper ignores the worker return value.
+  Engine 0x26FE4 (4,808 B, dispatcher switch w0=code, 79 codes,
+  jump table @0x274150): case 49 at 0x272C4, 3 instructions, NO compare:
+    0x272C4: bl  #0x6d098   ; ACE context -> x0
+    0x272C8: mov  x1, x21   ; x1 = license
+    0x272CC: bl  #0xed808
+    0x272D0: b   #0x278d4
+  0xED808 (12 instructions, full):
+    cbz x1 -> fail(-1); ldrb [x1]; cbz -> fail(-1);
+    add x0,x0,#0x130; mov w2,#0x100 (256); bl 0x1B21C (bounded strcpy);
+    mov w0,#0 (success) / mov w0,#-1 (fail).
+    License is only checked non-NULL + non-empty, then copied verbatim
+    into ACE context +0x130. No strcmp/strncmp/memcmp, no hash, no
+    comparison to a sample string.
+  Verified by Capstone scan: worker 0x31448: 2 BL, strcmp/strncmp/memcmp
+  0/0/0. Engine 0x26FE4: 314 BL, 0/0/0 (only _atoi x2, _sscanf x3,
+  _strlen x1, stack_chk_fail, Unwind_Resume). 0xED808: 1 BL, 0/0/0.
+  Whole anogs __text for contrast: _strcmp 32, _strncmp 13, _memcmp 9,
+  _strlen 81 - none in 0x31448, 0x26FE4, 0x282AC/0x282B0, 0x3B1F8,
+  0xF23B4/0xF2368. anogs __cstring "license": 0 hits (only symbol
+  WithLicense).
+  Only 1 call site uses code 49: 0x315B4 in 0x31448 (of 35 call sites
+  of 0x26FE4 total).
+  0x282AC = 1 instruction RET (stub, no-op). Body 0x282B0 (packet
+  type 0xd4 + submit 0x23098) is dead code, 0 callers.
+  Dispatcher 0x3B1F8 ev 1: event>6 -> exit; flag @0x2D9600[event]!=0 ->
+  exit (anti-duplicate); counter ev 4/5/6 >2 -> skip report.
+
+Track C - Utilityvhuh WebSocket handshake (the only gate v2 touched)
+  Function 0x9E1D4-0xA1944, validate block 0x9EE44.
+  Check 1: decoded == 0x8a55ebbc (CMP 0x9EF88, mov w9 #0xebbc /
+  movk #0x8a55 lsl #16, CSET w20,eq at 0x9EF8C).
+  Check 2: [resp length] == 32 (CMP x0,#0x20 at 0x9EFA4, CSET w8,eq
+  at 0x9EFA8).
+  Template: GET %@ HTTP/1.1, Host: %@:%d, Upgrade: websocket,
+  Connection: Upgrade, Sec-WebSocket-Key: %@, Sec-WebSocket-Version: 13.
+  Path /live/events, code 101 (Switching Protocols).
+  v2 forces both flags to 1 (see patch above). No other Utilityvhuh
+  behaviour is changed: WebSocket, Keychain, crypto, analytics remain.
+
+Track D (for completeness, not license): MSDK login token,
+  tokenExpire == 0. Time-based login gate, not license.
+
+FOUR KINDS OF "KEY" - DO NOT CONFLATE
+--------------------------------------
+1. Game License - CLicenseInfo, server-issued hero/skin rights.
+   REAL key-check, server-authoritative.
+2. ACE license - anogs pass-through. Wrapper checks parameters only,
+   worker checks NULL/empty only, 0xED808 copies verbatim to ctx+0x130.
+   NOT a content key-check.
+3. Encryption / WebSocket key - Utilityvhuh. AES-256 32-byte key for
+   CCCrypt (key obtained at runtime from NSData.bytes), handshake
+   constant 0x8a55ebbc, Sec-WebSocket-Key. NOT a user-entered or
+   license key.
+4. Login token - MSDK session token, tokenExpire == 0. NOT license.
+
+UTILITYVHUH - WHAT IT CONTAINS (3 files only)
+----------------------------------------------
+Utilityvhuh (binary, 1,336,176 B), Info.plist (719 B),
+_CodeSignature/CodeResources (1,798 B). No other resources.
+Mach-O arm64 dylib, 0 exports, runs by side effect on load
+(__mod_init_func -> 0x4AA88). LC_FUNCTION_STARTS: 1,183 entries
+(corrected ULEB128 parse; head 0xC70, tail 0x10A5EC; 0 outside __text).
+Key functions: viewDidLoad 0xC70 (21,684 B, dialog), __mod_init_func
+target 0x4AA88, string decoder sub_57048 (103 BL callers), dlsym
+resolver sub_599d8 (real resolver; 0x57CB8 is only a movk block inside
+0x57048; dlsym at 0x5A074/0x5A210, no CBZ/NULL check), buffer decoder
+sub_5A278, handshake 0x9E1D4, TCP connect 0xF9D54, CF resolver
+0x10A5EC (10 dlsym, reads SystemVersion.plist, ProductVersion),
+sysctl/getpid 0x43C54, Keychain query builder 0x22D50-0x27B90.
+Anti-debug: sysctl {1,14,1,pid} x2, P_TRACED (kinfo p_flag & 0x800)
+-> state 0xE9 if traced, 0xB1 if not. Jailbreak paths (decoded):
+Cydia, Sileo, sshd, ssh, bash, /etc/apt, MobileSubstrate, /var/jb/,
+Dopamine, TweakInject, libhooker, /var/binpac, /private/jb_test_xkq.
+Keychain via dlsym (emulated, Unicorn 2.1.4): SecItemAdd,
+SecItemCopyMatching, SecItemDelete. No direct SecItem* call in
+disassembly (grep = 0). 44 hidden strings decrypted, including
+NSURLSession ephemeral, NSUserDefaults, identifierForVendor,
+DeviceCheck, analytics event names. Crypto: CCCrypt x4, CCHmac x4,
+SecRandomCopyBytes x2. Alert dialog: class _CAIyUMiJcwTqKjOmkK,
+ivars _bTitle +8, _bMsg +16, OK action _x 0x6BB0 -> sub_7124.
+No license-key string compare, no strcmp license, no text-input
+field for key entry. Almost certainly injected at decrypt/re-sign
+(bundle ID matches re-signed app, no exports, obfuscated).
+
+LOOSENESS PER GATE
+------------------
+Game License (server): tightest. Decision on server; client cannot
+  invent m_licenseList by static patch. v2 does not touch it.
+ACE license (anogs): loosest on client. Parameter check only,
+  NULL/empty only, verbatim copy. But not the final gate - what the
+  ACE engine does with ctx+0x130 afterwards is unknown.
+Utilityvhuh handshake: loose, and forced in v2. 2 hardcoded constant
+  compares, plaintext template, no module authentication, bundle ID
+  mismatch. One decoder breaks all 44 strings + 3 Keychain names.
+Login token: medium, time-based; re-login renews.
+Overall: client gates loose, server gate tight. This matches the
+user's 3.5/10 security rating better than the earlier 7/10 static
+reading (Utilityvhuh 7.5, game+ACE 8, key-gate 8.5).
+
+COUNTS (Utilityvhuh, parser, not raw grep)
+-------------------------------------------
+CMP 3,513 (+CMN 2), CSET 1,573, CSEL 1,999, CBZ/CBNZ 25/2,
+TBZ/TBNZ 0/3, SUBS 4,653, TST 128, B.EQ 4,010, B.NE 72, B 4,088,
+BR 7,239 (mostly br x8 via dispatch table 0x11F9A0), BL 4,564,
+RET 1,180. Most remaining CMPs are opaque predicates
+(CMP w8,w9 MBA runtime values -> CSEL/CSET -> AND #1 -> store 0/1);
+semantics cannot be assigned without full emulation.
+
+CORRECTIONS vs EARLIER REPORTS
+------------------------------
+- LC_FUNCTION_STARTS 1,183 (not 1,184-1,188); tail 0x10A5EC.
+- Resolver is sub_599d8, not 0x57CB8.
+- 0x9EE44 / 0xFA9C4 / 0x43AD8 / 0x10A600 / 0x239c0 are blocks, not
+  functions. Real containing functions listed above.
+- Handshake constant is 0x8a55ebbc (not just 0xEBBC).
+- Second memcmp is at 0xE17E4, not 0x1E7E4. Both memcmps only scan
+  for '\r\n\r\n'.
+- anogs 0x282AC is a RET stub; real SetUserInfo body 0x282B0 is dead.
+- Wrapper boolean is passed as return-code to dispatcher ev 1, not
+  returned directly to the game.
+
+UNKNOWN (key-check scope only)
+------------------------------
+1. Address + pseudocode of CLicenseInfo::CheckGetLicense. Name only
+   in metadata; metadata header obfuscated (magic 0xEAB11BAF vs
+   0xFAB11BAF), standard Il2CppDumper fails.
+2. What ACE engine does with license at ctx+0x130 afterwards.
+3. Consumer of length==32 flag (w8 at 0x9EFA8) and of [x19,#0x574].
+4. Full MBA state-machine path in worker 0x31448 (decoy blocks).
+5. WebSocket host/port, Keychain service/account/value, alert
+   contents, crypto keys (runtime-decrypted, not in plaintext).
+6. LC_FUNCTION_STARTS count discrepancy 1,183 vs 1,188 (unresolved,
+   does not affect key-check flow).
+7. UDID/provisioning: out of scope per user request. One line only:
+   separate iOS/MSDK time gate, not in the key-check flow above.
+
+CHEAPEST NEXT CHECKS
+--------------------
+1. Custom parser for the obfuscated global-metadata.dat header (on a
+   copy) to dump IL2CPP and get CheckGetLicense address.
+2. Ghidra/IDA decompile of anogs worker 0x31448 -> 0x26FE4 to trace
+   license after ctx+0x130.
+3. Emulate Utilityvhuh connect 0xF9D54 (hook getaddrinfo/connect)
+   to record WebSocket host/port.
+4. For v2 on device: take crash log if it fails to open; a signature
+   error vs a load error distinguishes the two failure modes.
